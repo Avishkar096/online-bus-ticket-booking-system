@@ -250,11 +250,11 @@ internal sealed class SmtpEmailService(
         return SendAsync(toEmail, subject, body, ct);
     }
 
-    private async Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct)
+    private async Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct) // creates a mail msg
     {
         try
         {
-            using var message = new MailMessage(
+            using var message = new MailMessage(      // A MailMessage represents the email to be sent
                 new MailAddress(_fromAddr, _fromName),
                 new MailAddress(toEmail))
             {
@@ -263,14 +263,14 @@ internal sealed class SmtpEmailService(
                 IsBodyHtml = true,
             };
 
-            using var client = new SmtpClient(_host, _port)
-            {
-                EnableSsl             = true,
+            using var client = new SmtpClient(_host, _port)    // Everything required to talk to the mail server is here.
+            {  // Connect to smtp.gmail.com on port 587
+                EnableSsl             = true, //  SSL encrypts communication between your application and the SMTP server.
                 UseDefaultCredentials = false,
                 Credentials           = new NetworkCredential(_username, _password),
             };
 
-            await client.SendMailAsync(message, ct);
+            await client.SendMailAsync(message, ct);          // It sends the email
             logger.LogInformation("Email sent to {Email}: {Subject}", toEmail, subject);
         }
         catch (Exception ex)

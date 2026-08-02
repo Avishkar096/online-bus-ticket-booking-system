@@ -5,7 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { LocalAuthApiService } from '../../../core/services/local-auth-api.service';
 import { environment } from '../../../../environments/environment';
 
-@Component({
+@Component({   //component is basic building block of angular application. It represents a specific part  of UI. It combines html, css, and ts to implement a specific feature or functionality. It is a class decorated with @Component decorator, which provides metadata about the component.
   selector: 'app-local-login',
   imports: [FormsModule, RouterLink],
   templateUrl: './local-login.html',
@@ -37,15 +37,15 @@ export class LocalLoginComponent {
   }
 
   async submit(): Promise<void> {
-    if (!this.email || !this.password) {
+    if (!this.email || !this.password) {             //  avoiding unnecessary network calls.
       this.error.set('Please enter your email and password.');
       return;
     }
-    this.loading.set(true);
+    this.loading.set(true); // angular signal to indicate that the login process is in progress, which can be used to disable the login button and show a loading indicator.
     this.error.set(null);
     try {
       const response = await this.api.login(this.email.trim().toLowerCase(), this.password);
-      this.auth.setLocalAccessToken(response.accessToken);
+      this.auth.setLocalAccessToken(response.accessToken);  // stores the JWT in memory
     } catch (err: unknown) {
       const status = (err as { status?: number }).status;
       if (status === 401) {

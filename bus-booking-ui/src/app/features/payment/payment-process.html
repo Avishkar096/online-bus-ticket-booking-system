@@ -111,7 +111,7 @@
   </div>
 
   <!-- ── Two-column layout ──────────────────────────────────────────── -->
-  <div class="pp-layout">
+  <div class="pp-layout">         <!-- ↓ LEFT: Order Summary + RIGHT: Secure Checkout + Policy -->
 
     <!-- LEFT: Order Summary ──────────────────────────────────────── -->
     <div class="card pp-summary">
@@ -189,7 +189,7 @@
     </div>
 
     <!-- RIGHT: Secure Checkout + Policy ───────────────────────── -->
-    <div class="pp-pay-side">
+    <div class="pp-pay-side">      <!-- | Secure Checkout Card -->
 
       <div class="card pp-pay-card">
         @if (canPay()) {
@@ -199,7 +199,7 @@
 
           <div class="pp-trust">
             <div class="pp-trust-item">
-              <i class="fas fa-lock" aria-hidden="true"></i>
+              <i class="fas fa-lock" aria-hidden="true"></i>    
               <span>256-bit SSL Encryption</span>
             </div>
             <div class="pp-trust-item">
@@ -272,6 +272,6 @@
         </ul>
       </div>
 
-    </div>
+    </div>     <!-- | END RIGHT: Secure Checkout + Policy -->
   </div>
 }

@@ -16,13 +16,13 @@ public static class LocalAuthEndpoints
     private const int    VerificationTokenExpiryHours = 24;
     private const int    ResetTokenExpiryHours = 2;
 
-    public static void MapLocalAuthEndpoints(this WebApplication app)
+    public static void MapLocalAuthEndpoints(this WebApplication app) // registers all local authentication endpoints for the applicatio
     {
         var group = app
             .MapGroup("/api/v1/auth")
-            .WithTags("LocalAuth")
-            .AllowAnonymous()
-            .RequireRateLimiting("auth"); // 10/min per IP for most auth endpoints
+            .WithTags("LocalAuth")  // This is only for Swagger/OpenAPI.
+            .AllowAnonymous() // users cannot log in if the login endpoint itself requires a login so no authentication is required for these endpoints.
+            .RequireRateLimiting("auth"); // Maximum 10 requests per minute per IP
 
         // Sensitive endpoints get a stricter 5/min per IP limit
         group.MapPost("/register",        Register);
@@ -55,31 +55,31 @@ public static class LocalAuthEndpoints
         if (existing is not null)
             return Results.Conflict("An account with this email already exists.");
 
-        var appUserId    = Guid.NewGuid();
-        var user         = AppUser.Create(appUserId, body.Email.ToLowerInvariant(), body.DisplayName);
-        var login        = ExternalLogin.Create(appUserId, LoginProvider.Local, body.Email.ToLowerInvariant());
-        var passwordHash = passwords.Hash(body.Password);
-        var credential   = LocalCredential.Create(appUserId, passwordHash);
+        var appUserId    = Guid.NewGuid();     // create a 128 bit guid for the new user. This will be used as the primary key in the database and as the subject claim in JWT tokens.
+        var user         = AppUser.Create(appUserId, body.Email.ToLowerInvariant(), body.DisplayName);      // This creates an AppUser object, This object exists only in memory no sql 
+        var login        = ExternalLogin.Create(appUserId, LoginProvider.Local, body.Email.ToLowerInvariant());  // This table stores how the user authenticates as local login
+        var passwordHash = passwords.Hash(body.Password);         // store the hash password in memory
+        var credential   = LocalCredential.Create(appUserId, passwordHash); // This creates the LocalCredential object
 
-        var (rawToken, tokenHash) = GenerateToken();
+        var (rawToken, tokenHash) = GenerateToken();   // generate token for email verification, the raw token is sent to the user via email, while the hash is stored in the database for security.
         credential.SetEmailVerificationToken(tokenHash,
-            DateTime.UtcNow.AddHours(VerificationTokenExpiryHours));
+            DateTime.UtcNow.AddHours(VerificationTokenExpiryHours)); // stores the hash of the token and its expiry time in the LocalCredential object
 
-        await userRepo.AddAsync(user, ct);
-        await userRepo.AddExternalLoginAsync(login, ct);
+        await userRepo.AddAsync(user, ct); // EF Core starts tracking the entity
+        await userRepo.AddExternalLoginAsync(login, ct);     // EF simply tracks another entity
         await credRepo.AddAsync(credential, ct);
-        await credRepo.SaveChangesAsync(ct);
+        await credRepo.SaveChangesAsync(ct);    // generates the SQL INSERT statements and executes them against the database, persisting the new user, login, and credential records.
 
         var verifyUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}/api/v1/auth/verify-email?token={rawToken}";
-        await email.SendEmailVerificationAsync(user.Email, user.DisplayName, verifyUrl, ct);
+        await email.SendEmailVerificationAsync(user.Email, user.DisplayName, verifyUrl, ct); // This calls the email service
 
-        await audit.AddAsync(AuthAuditLog.Create(
+        await audit.AddAsync(AuthAuditLog.Create(       // record the registration event in the audit log
             AuthAuditLog.Events.Register, success: true,
             email: user.Email, appUserId: appUserId,
             ipAddress: GetClientIp(ctx), userAgent: GetUserAgent(ctx)), ct);
-        await audit.SaveChangesAsync(ct);
+        await audit.SaveChangesAsync(ct);    // EF Core generates SQL to store log entry in the database
 
-        return Results.Created($"/api/v1/users/{appUserId}", new
+        return Results.Created($"/api/v1/users/{appUserId}", new      // ASP.NET Core Minimal API helper.
         {
             message = "Registration successful. Check your email to verify your account.",
             userId  = appUserId
@@ -97,8 +97,8 @@ public static class LocalAuthEndpoints
         HttpContext ctx,
         CancellationToken ct)
     {
-        var ip        = GetClientIp(ctx);
-        var userAgent = GetUserAgent(ctx);
+        var ip        = GetClientIp(ctx);        // extracts the client's IP address for security and auditing.
+        var userAgent = GetUserAgent(ctx);        // User-Agent tells the server which browser, operating system, or client application made the request.
 
         var user = await userRepo.GetByEmailAsync(body.Email.ToLowerInvariant(), ct);
         if (user is null)
@@ -107,14 +107,14 @@ public static class LocalAuthEndpoints
             return Results.Unauthorized();
         }
 
-        var credential = await credRepo.GetByAppUserIdAsync(user.Id, ct);
-        if (credential is null)
+        var credential = await credRepo.GetByAppUserIdAsync(user.Id, ct); // This searches the LocalCredentials table for a record matching the user's ID. If found, it returns the LocalCredential object; otherwise, it returns null.
+        if (credential is null)      // This account exists but can only log in using Microsoft.
         {
             await RecordAudit(audit, AuthAuditLog.Events.LoginFailure, false, body.Email, user.Id, ip, userAgent, ct);
-            return Results.Unauthorized(); // MSAL-only account
+            return Results.Unauthorized(); 
         }
 
-        if (credential.IsLocked())
+        if (credential.IsLocked())   // account is temporarily locked. Usually this happens after multiple failed password attempts.
         {
             await RecordAudit(audit, AuthAuditLog.Events.LoginLocked, false, body.Email, user.Id, ip, userAgent, ct);
             return Results.Problem("Account is temporarily locked due to too many failed attempts.",
@@ -123,8 +123,8 @@ public static class LocalAuthEndpoints
 
         if (!passwords.Verify(body.Password, credential.PasswordHash))
         {
-            credential.RecordFailedLogin(MaxFailedAttempts, TimeSpan.FromMinutes(LockDurationMinutes));
-            await credRepo.SaveChangesAsync(ct);
+            credential.RecordFailedLogin(MaxFailedAttempts, TimeSpan.FromMinutes(LockDurationMinutes)); // This method increments the FailedLoginAttempts counter and checks if it has reached the MaxFailedAttempts threshold. If so, it sets the LockoutEnd property to the current time plus the LockDurationMinutes, effectively locking the account for that duration.
+            await credRepo.SaveChangesAsync(ct); // EF Core detects changes and generates an UPDATE. LockedUntil = NULL
             await RecordAudit(audit, AuthAuditLog.Events.LoginFailure, false, body.Email, user.Id, ip, userAgent, ct);
             return Results.Unauthorized();
         }
@@ -132,29 +132,29 @@ public static class LocalAuthEndpoints
         if (!user.EmailVerified)
             return Results.Problem("Email address has not been verified. Check your inbox for the verification link.",
                 statusCode: StatusCodes.Status403Forbidden);
+ 
+        credential.RecordSuccessfulLogin(); // This method resets the FailedLoginAttempts counter to 0 and clears the LockoutEnd property, effectively unlocking the account if it was previously locked.
+        await credRepo.SaveChangesAsync(ct); // EF Core detects changes and generates an UPDATE. LockedUntil = NULL
 
-        credential.RecordSuccessfulLogin();
-        await credRepo.SaveChangesAsync(ct);
+        var roles       = user.Roles.Select(r => r.RoleName); // This line extracts the role names from the user's roles collection. The roles are used to generate claims in the JWT, which can be used for authorization in the application.
+        var accessToken = jwt.IssueAccessToken(user.Id, user.Email, user.DisplayName, roles);  // This service creates the JWT.
 
-        var roles       = user.Roles.Select(r => r.RoleName);
-        var accessToken = jwt.IssueAccessToken(user.Id, user.Email, user.DisplayName, roles);
-
-        var (rawRefresh, refreshHash) = GenerateToken();
-        var expiresAt = DateTime.UtcNow.AddDays(7);
-        var refresh   = RefreshToken.Create(user.Id, refreshHash, expiresAt);
-        await refreshRepo.AddAsync(refresh, ct);
-        await refreshRepo.SaveChangesAsync(ct);
-
-        SetRefreshCookie(ctx, rawRefresh, expiresAt);
+        var (rawRefresh, refreshHash) = GenerateToken(); // The raw token is sent to the user's browser. Hash is store in db.
+        var expiresAt = DateTime.UtcNow.AddDays(7);           // refresh token is valid for 7 days.
+        var refresh   = RefreshToken.Create(user.Id, refreshHash, expiresAt); // A new RefreshToken entity is created.
+        await refreshRepo.AddAsync(refresh, ct);          // Adds the entity to the repository.
+        await refreshRepo.SaveChangesAsync(ct);         // Adds the entity to db.
+ 
+        SetRefreshCookie(ctx, rawRefresh, expiresAt);    // This sends the raw refresh token to the browser.
 
         await RecordAudit(audit, AuthAuditLog.Events.LoginSuccess, true, body.Email, user.Id, ip, userAgent, ct);
 
         return Results.Ok(new
         {
-            accessToken,
+            accessToken,                                // JWT Token
             expiresIn = jwt.AccessTokenExpiryMinutes * 60,
             tokenType = "Bearer"
-        });
+        }); // The refresh token is not included in the JSON because it has already been sent securely as an HttpOnly cookie.
     }
 
     private static async Task<IResult> Refresh(     // Issues a new access token using the refresh token cookie, rotating it and detecting reuse.
@@ -360,7 +360,7 @@ public static class LocalAuthEndpoints
 
     // ── Token utilities ────────────────────────────────────────────────────
 
-    private static (string raw, string hash) GenerateToken()
+    private static (string raw, string hash) GenerateToken()      // generates a token for email verification, password reset, or refresh token. The raw token is sent to the user, while the hash is stored in the database for security.
     {
         var raw  = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
                        .Replace('+', '-').Replace('/', '_').TrimEnd('=');

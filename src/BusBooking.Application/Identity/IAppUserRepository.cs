@@ -7,8 +7,8 @@ public interface IAppUserRepository
 {
     Task<AppUser?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<AppUser?> GetByProviderKeyAsync(LoginProvider provider, string providerKey, CancellationToken ct = default);
-    Task<AppUser?> GetByEmailAsync(string email, CancellationToken ct = default);
-    Task<IReadOnlyList<AppUser>> GetAllAsync(int skip, int take, CancellationToken ct = default);
+    Task<AppUser?> GetByEmailAsync(string email, CancellationToken ct = default); // for searching the database to see if a user with the given email already exists
+    Task<IReadOnlyList<AppUser>> GetAllAsync(int skip, int take, CancellationToken ct = default); // AppUse? - Return an AppUser if found, otherwise return null.
     Task AddAsync(AppUser user, CancellationToken ct = default);
     Task AddExternalLoginAsync(ExternalLogin login, CancellationToken ct = default);
     Task RemoveExternalLoginAsync(Guid appUserId, LoginProvider provider, CancellationToken ct = default);

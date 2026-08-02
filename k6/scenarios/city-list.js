@@ -4,11 +4,11 @@ import http from 'k6/http';
 import { check } from 'k6';
 
 export const options = {
-  vus: 20,
-  duration: '30s',
-  thresholds: {
-    http_req_duration: ['p(95)<300', 'p(99)<800'],
-    http_req_failed: ['rate<0.01'],
+  vus: 20,                     // 20 virtual users send requests simultaneously.
+  duration: '30s',            // keep sending requests for 30 seconds.
+  thresholds: {    //p(99)<800 means 99% of requests must finish within 800 ms
+    http_req_duration: ['p(95)<300', 'p(99)<800'], // p(95)<300 mean 95% of all requests must complete in less than 300 milliseconds.
+    http_req_failed: ['rate<0.01'], // means only 0.01% of requests are allowed to fail.
   },
 };
 

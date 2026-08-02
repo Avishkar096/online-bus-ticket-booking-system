@@ -23,11 +23,11 @@ internal sealed class AppUserRepository(BusBookingDbContext db) : IAppUserReposi
                 u => u.ExternalLogins.Any(l =>
                     l.LoginProvider == provider && l.ProviderKey == providerKey), ct);
 
-    public Task<AppUser?> GetByEmailAsync(string email, CancellationToken ct = default) =>
-        db.AppUsers
-            .Include(u => u.ExternalLogins)
-            .Include(u => u.Roles)
-            .FirstOrDefaultAsync(u => u.Email == email, ct);
+    public Task<AppUser?> GetByEmailAsync(string email, CancellationToken ct = default) => 
+        db.AppUsers                   // Starts querying the AppUsers table.
+            .Include(u => u.ExternalLogins)           // Loads all login methods associated with the user.
+            .Include(u => u.Roles)                // Loads every role assigned to the user to generate JWT.
+            .FirstOrDefaultAsync(u => u.Email == email, ct); // Return the first matching user
 
     public Task<IReadOnlyList<AppUser>> GetAllAsync(int skip, int take, CancellationToken ct = default) =>
         db.AppUsers

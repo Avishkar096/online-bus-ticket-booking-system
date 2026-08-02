@@ -1,10 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { MsalService } from '@azure/msal-angular';
+import { MsalService } from '@azure/msal-angular';  // It manages user authentication acquires access tokens, performs login/logout
 import { AccountInfo, InteractionRequiredAuthError } from '@azure/msal-browser';
 import { environment } from '../../../environments/environment';
 import { LocalAuthStrategy } from './local-auth-strategy';
 
-@Injectable({ providedIn: 'root' })
+@Injectable({ providedIn: 'root' })     
 export class AuthService {
   // Optional: null when MsalModule is not in the DI tree (e.g. test env without MSAL, or local-only).
   private readonly msal = inject(MsalService, { optional: true });
@@ -12,22 +12,22 @@ export class AuthService {
   private readonly local = inject(LocalAuthStrategy, { optional: true });
 
   // ── MSAL state ─────────────────────────────────────────────────────────────
-  private readonly _account = signal<AccountInfo | null>(null);
+  private readonly _account = signal<AccountInfo | null>(null); // signal Whenever _account changes, Angular automatically updates the UI.
 
   // ── Computed signals ────────────────────────────────────────────────────────
-  readonly isAuthenticated = computed(() =>
-    this._account() !== null || (this.local?.isAuthenticated() ?? false),
+  readonly isAuthenticated = computed(() => // whenever signal value changes, computed recalculates signal value and updates the UI.
+    this._account() !== null || (this.local?.isAuthenticated() ?? false), // true if either MSAL or local auth is authenticated
   );
 
-  readonly email = computed(() =>
-    this._account()?.username ?? this.local?.email() ?? null,
+  readonly email = computed(() => 
+    this._account()?.username ?? this.local?.email() ?? null, // retuns email
   );
 
   readonly displayName = computed(() =>
-    this._account()?.name ?? this.local?.displayName() ?? null,
+    this._account()?.name ?? this.local?.displayName() ?? null, // returns display name
   );
 
-  readonly roles = computed<string[]>(() => {
+  readonly roles = computed<string[]>(() => { // MSAL roles read idTokenClaims.roles and local role reads JWT roles
     const msalRoles = (() => {
       const claims = this._account()?.idTokenClaims as Record<string, unknown> | undefined;
       const raw = claims?.['roles'];
@@ -47,16 +47,16 @@ export class AuthService {
   // plain page load of an already-authenticated session). MSAL has no dedicated
   // callback route — it lands back on "/" — so this is how App knows to redirect
   // an admin away from the home page right after sign-in. Read via consumeRedirectFlag().
-  private readonly _justCompletedRedirect = signal(false);
+  private readonly _justCompletedRedirect = signal(false); // flag tells page load happened because the user has just logged in
 
   // ── Initialization ──────────────────────────────────────────────────────────
 
   async initialize(): Promise<void> {
     if (this.msal) {
-      await this.msal.instance.initialize();
-      const redirectResult = await this.msal.instance.handleRedirectPromise().catch(() => null);
-      const accounts = this.msal.instance.getAllAccounts();
-      this._account.set(accounts[0] ?? null);
+      await this.msal.instance.initialize();  // Starts the MSAL library.
+      const redirectResult = await this.msal.instance.handleRedirectPromise().catch(() => null); // Processes Microsoft's login response.
+      const accounts = this.msal.instance.getAllAccounts(); // Returns all logged-in Microsoft accounts.
+      this._account.set(accounts[0] ?? null);    // If one exists, stores in Angular signal.
       if (redirectResult) this._justCompletedRedirect.set(true);
     }
     if (this.local) {
@@ -75,8 +75,8 @@ export class AuthService {
 
   // Default login: MSAL if configured, otherwise local login page.
   login(): void {
-    if (this.msal) {
-      this.msal.loginRedirect({ scopes: environment.msal.scopes });
+    if (this.msal) { // checks whether the MsalService object exists.
+      this.msal.loginRedirect({ scopes: environment.msal.scopes }); // it redirects the browser to Microsoft.
     } else {
       this.local?.login();
     }
@@ -100,14 +100,14 @@ export class AuthService {
   // ── Token acquisition ─────────────────────────────────────────────────────────
   // Local JWT takes priority when the user authenticated via local auth.
 
-  async getAccessToken(): Promise<string | null> {
-    if (this.local?.isAuthenticated()) {
-      return this.local.getAccessToken();
+  async getAccessToken(): Promise<string | null> {        // Returns Local JWT or MSAL Access Token
+    if (this.local?.isAuthenticated()) {                  // Check which login method is being used
+      return this.local.getAccessToken();                   // returns local JWT from memory
     }
-    return this._acquireMsalToken(false);
-  }
+    return this._acquireMsalToken(false);                 // Get the Microsoft Access Token
+  }  // false bcz Try to use a cached Access Token first. Don't immediately ask Microsoft for a new one.
 
-  async getAccessTokenForced(): Promise<string | null> {
+  async getAccessTokenForced(): Promise<string | null> { //If the token is expired, force MSAL or Local authentication to obtain a fresh token.
     if (this.local?.isAuthenticated()) {
       return this.local.getAccessTokenForced();
     }
@@ -115,7 +115,7 @@ export class AuthService {
   }
 
   // Called by LocalLoginComponent after a successful /api/v1/auth/login response.
-  setLocalAccessToken(token: string): void {
+  setLocalAccessToken(token: string): void {   // The LocalAuthStrategy stores the JWT in memory and optionally in localStorage.
     this.local?.setAccessToken(token);
   }
 
@@ -123,10 +123,10 @@ export class AuthService {
 
   private async _acquireMsalToken(forceRefresh: boolean): Promise<string | null> {
     const account = this._account();
-    if (!account || !this.msal) return null;
+    if (!account || !this.msal) return null; // check  Logged-in Account and should be msal
     try {
-      const result = await this.msal.instance.acquireTokenSilent({
-        scopes: environment.msal.scopes,
+      const result = await this.msal.instance.acquireTokenSilent({ // I need an Access Token for this user
+        scopes: environment.msal.scopes,      // silent means no pop-up or redirect
         account,
         forceRefresh,
       });

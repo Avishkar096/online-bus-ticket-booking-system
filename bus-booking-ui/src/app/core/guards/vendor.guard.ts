@@ -11,3 +11,17 @@ export const vendorGuard: CanActivateFn = (_, state) => {
     return router.createUrlTree(['/'], { queryParams: { returnUrl: state.url } });
   return router.createUrlTree(['/']);
 };
+
+
+//A UrlTree is Angular's internal object representation of a URL.
+// Instead of storing a URL as a string:/bookings?returnUrl=/profile
+// UrlTree
+// │
+// ├── Path
+// │     └── /
+// │
+// ├── Query Params
+// │     └── returnUrl = /bookings
+// │
+// └── Fragment
+//       └── null

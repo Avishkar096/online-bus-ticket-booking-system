@@ -10,7 +10,7 @@ interface LocalJwtPayload {
   exp: number;
 }
 
-function parseJwt(token: string): LocalJwtPayload | null {
+function parseJwt(token: string): LocalJwtPayload | null { // Decode a JWT.
   try {
     const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     return JSON.parse(atob(base64)) as LocalJwtPayload;
@@ -25,7 +25,7 @@ function parseJwt(token: string): LocalJwtPayload | null {
 @Injectable()
 export class LocalAuthStrategy {
   private readonly _accessToken = signal<string | null>(null);
-
+  // singal - it as a variable that Angular automatically tracks.
   private readonly _payload = computed<LocalJwtPayload | null>(() => {
     const t = this._accessToken();
     return t ? parseJwt(t) : null;

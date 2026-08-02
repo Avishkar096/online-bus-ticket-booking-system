@@ -52,8 +52,8 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
 // ── Request size limit ────────────────────────────────────────────────────────
 // Reject bodies over 64 KB at the Kestrel layer before they reach the app,
 // preventing slow-loris and over-large payload attacks.
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 65_536);
-
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 65_536); // Kestrel is the built-in web server of ASP.NET Core. 
+//The client cannot send more than 64 KB in the request body, if 100 MB req. , kestrel Reject Immediately
 // ── OpenTelemetry → Azure Monitor ─────────────────────────────────────────────
 // UseAzureMonitor() reads APPLICATIONINSIGHTS_CONNECTION_STRING automatically.
 // In Azure: resolved from Key Vault reference in App Service settings.
@@ -78,20 +78,20 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddInfrastructure(builder.Configuration);
 
-var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-var allowedOrigins = configuredOrigins
+var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? []; //CORS (Cross-Origin Resource Sharing) -"Can this frontend website call this backend API?
+var allowedOrigins = configuredOrigins   
     .Prepend("http://localhost:4200")
     .Where(o => !string.IsNullOrWhiteSpace(o))
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 
-builder.Services.AddCors(options =>
+builder.Services.AddCors(options =>    // Here we are creating a rule called "BusBookingUi".
 {
     options.AddPolicy("BusBookingUi", policy =>
     {
-        policy.WithOrigins(allowedOrigins)
-              .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-              .WithHeaders("Authorization", "Content-Type", "X-Tenant-Id")
+        policy.WithOrigins(allowedOrigins)       // Allow requests from http://localhost:4200
+              .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")      // Allow GET, POST, PUT, DELETE, OPTIONS requests
+              .WithHeaders("Authorization", "Content-Type", "X-Tenant-Id")     // Allow headers like Authorization and Content-Type
               .AllowCredentials(); // required for HttpOnly refresh-token cookie
     });
 });
@@ -163,10 +163,10 @@ if (hasAzureAdConfig)
             {
                 opts.ForwardDefaultSelector = ctx =>
                 {
-                    var authHeader = ctx.Request.Headers.Authorization.FirstOrDefault() ?? "";
-                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    var authHeader = ctx.Request.Headers.Authorization.FirstOrDefault() ?? ""; // Read the Authorization header
+                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) // Check if it is a Bearer token are only JWT
                     {
-                        var raw = authHeader["Bearer ".Length..].Trim();
+                        var raw = authHeader["Bearer ".Length..].Trim(); // Decode the JWT
                         try
                         {
                             var decoded = new JwtSecurityToken(raw);
@@ -253,7 +253,7 @@ builder.Services.AddSingleton<IAuthorizationHandler, SameOwnerAuthorizationHandl
 // "api"         — 60 req/min, shared across all API endpoints (no per-IP partition)
 // "auth-strict" — 5 req/min per client IP, applied to login/forgot-password/reset-password
 // "auth"        — 10 req/min per client IP, applied to all other auth endpoints
-builder.Services.AddRateLimiter(o =>
+builder.Services.AddRateLimiter(o =>                // how many requests a client is allowed to make in a given time period.
 {
     o.AddFixedWindowLimiter("api", l =>
     {
@@ -358,17 +358,17 @@ app.UseHttpsRedirection();
 // One structured log line per request, covering the full pipeline (auth, rate-limit
 // rejections included) since it sits before CORS/rate-limiter/auth — but after the exception
 // handler above, so a request that throws is still logged with its final (500) status code.
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging();      // Every request gets logged.
 
 // Static files must come BEFORE auth middleware — FallbackPolicy (RequireAuthenticatedUser)
 // would otherwise 401 every .js/.css request that has no matched API endpoint.
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles();       // Suppose browser requests /index.html, /main.js, Authentication is skipped.
 
-app.UseCors("BusBookingUi");
+app.UseCors("BusBookingUi");     // Can localhost:4200 call this API?
 app.UseRateLimiter();       // controls how many requests a client is allowed to make in a given time period.
-app.UseOutputCache();       // after rate limiter and before auth
-app.UseAuthentication();
+app.UseOutputCache();       // Only anonymous requests are cached.
+app.UseAuthentication();        // Is authenticated user allowed to access this endpoint?
 app.UseMiddleware<TenantResolutionMiddleware>(); // after auth so JWT claims are available
 app.UseAuthorization();
 

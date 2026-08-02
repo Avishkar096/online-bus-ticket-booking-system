@@ -55,15 +55,15 @@ export class AssistantChatComponent {
   }
 
   async send(): Promise<void> {
-    const text = this.input().trim();
+    const text = this.input().trim();           // read the current input
     if (!text || this.sending()) return;
 
-    const history: AssistantHistoryMessage[] = this.messages()
+    const history: AssistantHistoryMessage[] = this.messages()   // read the current input
       .filter(m => !m.isError)
       .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text }));
 
     this.messages.update(list => [...list, { role: 'user', text }]);
-    this.input.set('');
+    this.input.set('');         // Textbox cleared.
     this.sending.set(true);
 
     try {

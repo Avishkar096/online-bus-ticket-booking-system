@@ -9,37 +9,37 @@ using Polly.Registry;
 
 namespace BusBooking.Infrastructure.Messaging;
 
-internal sealed class ServiceBusEventPublisher(
-    ServiceBusClient client,
-    ResiliencePipelineProvider<string> resilienceProvider,
-    ILogger<ServiceBusEventPublisher> logger) : IEventPublisher
+internal sealed class ServiceBusEventPublisher( // Only classes inside the Infrastructure assembly can use it.
+    ServiceBusClient client,                     // Connection to Service Bus Namespace.
+    ResiliencePipelineProvider<string> resilienceProvider,        // Provides Polly retry pipeline.
+    ILogger<ServiceBusEventPublisher> logger) : IEventPublisher    // Writes logs.
 {
-    private static readonly ActivitySource _source = new("BusBooking.Messaging");
+    private static readonly ActivitySource _source = new("BusBooking.Messaging"); // Creates an OpenTelemetry activity source.Every publish operation becomes a trace span.
 
     // Topic name derived from event type: BookingConfirmedEvent → "booking-confirmed"
-    private static string TopicFor(Type eventType) =>
+    private static string TopicFor(Type eventType) =>         // Convert BookingConfirmedEvent into booking-confirmed. This is the topic name in Service Bus.
         string.Concat(eventType.Name
             .Replace("Event", "")
             .Select((c, i) => i > 0 && char.IsUpper(c) ? $"-{c}" : $"{c}"))
             .ToLowerInvariant();
 
-    public async Task PublishAsync<T>(T domainEvent, Guid? messageId = null, CancellationToken ct = default) where T : IDomainEvent
+    public async Task PublishAsync<T>(T domainEvent, Guid? messageId = null, CancellationToken ct = default) where T : IDomainEvent   // Allows publishing any event. ex: BookingConfirmedEvent
     {
         // Use the runtime concrete type, not typeof(T) — T resolves to IDomainEvent when the
         // caller iterates IReadOnlyCollection<IDomainEvent>, which would produce topic "i-domain".
-        var eventType = domainEvent.GetType();
-        var topic = TopicFor(eventType);
+        var eventType = domainEvent.GetType(); // Determine Topic Name like BookingConfirmedEvent
+        var topic = TopicFor(eventType); // booking-confirmed
 
         using var activity = _source.StartActivity($"ServiceBus.Publish {topic}");
         activity?.SetTag("messaging.system", "servicebus");
         activity?.SetTag("messaging.destination", topic);
         activity?.SetTag("messaging.operation", "publish");
-        activity?.SetTag("messaging.event_type", eventType.Name);
+        activity?.SetTag("messaging.event_type", eventType.Name); // Creates tracing span.These appear in Azure Monitor.
 
-        await using var sender = client.CreateSender(topic);
+        await using var sender = client.CreateSender(topic); // Creates a sender for the topic. The sender is used to send messages to the Service Bus topic.
 
-        var body = JsonSerializer.Serialize(domainEvent, eventType);
-        var message = new ServiceBusMessage(body)
+        var body = JsonSerializer.Serialize(domainEvent, eventType); // converts BookingConfirmedEvent to JSON string. This is the message body that will be sent to the Service Bus topic.
+        var message = new ServiceBusMessage(body)               // Creates Azure SDK message.
         {
             ContentType = "application/json",
             Subject = eventType.Name,

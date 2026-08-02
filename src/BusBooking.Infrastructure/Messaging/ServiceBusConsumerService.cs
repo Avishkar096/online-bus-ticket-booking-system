@@ -18,30 +18,30 @@ namespace BusBooking.Infrastructure.Messaging;
 // Service Bus's at-least-once delivery can redeliver a message whose processing already
 // succeeded but whose own CompleteMessageAsync acknowledgement was lost in transit.
 internal sealed class ServiceBusConsumerService(
-    ServiceBusClient client,
-    IServiceScopeFactory scopeFactory,
-    ILogger<ServiceBusConsumerService> logger) : BackgroundService
+    ServiceBusClient client,                // Represents connection to Azure Service Bus.
+    IServiceScopeFactory scopeFactory,           // Creates a new Dependency Injection scope for every message.
+    ILogger<ServiceBusConsumerService> logger) : BackgroundService     // Writes logs.
 {
-    private static readonly ActivitySource _source = new("BusBooking.Messaging");
-    internal const string TopicConfirmed = "booking-confirmed";
+    private static readonly ActivitySource _source = new("BusBooking.Messaging"); // Creates tracing spans.
+    internal const string TopicConfirmed = "booking-confirmed";       // Contains booking-confirmed
     internal const string TopicCancelled = "booking-cancelled";
     internal const string SubscriptionConfirmed = "sub-booking-confirmed";
     internal const string SubscriptionCancelled = "sub-booking-cancelled";
 
-    private ServiceBusProcessor? _confirmedProcessor;
+    private ServiceBusProcessor? _confirmedProcessor; // Processor continuously listens for messages.
     private ServiceBusProcessor? _cancelledProcessor;
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
         _confirmedProcessor = client.CreateProcessor(TopicConfirmed, SubscriptionConfirmed);
-        _confirmedProcessor.ProcessMessageAsync += OnConfirmedMessageAsync;
-        _confirmedProcessor.ProcessErrorAsync += OnProcessErrorAsync;
+        _confirmedProcessor.ProcessMessageAsync += OnConfirmedMessageAsync;       // Whenever a message arrives, call OnConfirmedMessageAsync to process it.
+        _confirmedProcessor.ProcessErrorAsync += OnProcessErrorAsync;            // Whenever processing fails, call OnProcessErrorAsync to log the error and continue processing other messages.
 
-        _cancelledProcessor = client.CreateProcessor(TopicCancelled, SubscriptionCancelled);
+        _cancelledProcessor = client.CreateProcessor(TopicCancelled, SubscriptionCancelled);        // same for booking cancellation messages
         _cancelledProcessor.ProcessMessageAsync += OnCancelledMessageAsync;
         _cancelledProcessor.ProcessErrorAsync += OnProcessErrorAsync;
 
-        await _confirmedProcessor.StartProcessingAsync(cancellationToken);
+        await _confirmedProcessor.StartProcessingAsync(cancellationToken);       // Starts background polling.After this, Azure SDK continuously checks Service Bus
         await _cancelledProcessor.StartProcessingAsync(cancellationToken);
 
         await base.StartAsync(cancellationToken);

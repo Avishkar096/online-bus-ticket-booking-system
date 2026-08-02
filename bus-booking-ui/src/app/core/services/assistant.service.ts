@@ -10,9 +10,9 @@ import type { AssistantChatResponse, AssistantHistoryMessage } from '../../share
 // for just this endpoint rather than loosening the default for every request (booking/payment
 // calls should still fail fast). No fixed number fully absorbs a provider that's occasionally
 // slow for a whole minute-plus; this is deliberately generous headroom, not a guarantee.
-const ASSISTANT_TIMEOUT_MS = 90_000;
+const ASSISTANT_TIMEOUT_MS = 90_000;       // 90 seconds, 1.5 minutes, 1.5x the default timeout
 
-@Injectable({ providedIn: 'root' })
+@Injectable({ providedIn: 'root' }) // The service creates JSON.
 export class AssistantService {
   private readonly http = inject(HttpClient);
 
